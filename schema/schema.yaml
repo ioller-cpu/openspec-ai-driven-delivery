@@ -29,8 +29,8 @@ artifacts:
       proposal and specs phases. Research existing specs before filling this in.
       Each capability listed here will need a corresponding spec file.
 
-      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
-      use it as primary input:
+      **Requirement Source Integration**: Before creating this artifact, check if a `requirements-source.md`
+      file exists in the change directory. If present, read it and use it as primary input:
       - Consolidated Summary → "What Changes" section
       - Suggested Capability Mapping → "Capabilities" section
       - Acceptance Criteria → inform the scope of "What Changes"
@@ -75,8 +75,8 @@ artifacts:
       Common pitfall: Using MODIFIED with partial content loses detail at archive time.
       If adding new concerns without changing existing behavior, use ADDED instead.
 
-      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
-      use it to enrich specifications:
+      **Requirement Source Integration**: Before creating this artifact, check if a `requirements-source.md`
+      file exists in the change directory. If present, read it and use it to enrich specifications:
       - Per-item Acceptance Criteria → map to "Completion Criteria" or scenarios (WHEN/THEN)
       - Sub-item details → inform scope boundaries for each requirement
       - Each acceptance criterion from the source should have a corresponding scenario
@@ -111,9 +111,9 @@ artifacts:
 
       Good design docs explain the "why" behind technical decisions.
 
-      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
-      use technical constraints from descriptions and integration points from sub-items to inform
-      the Decisions and Context sections.
+      **Requirement Source Integration**: Before creating this artifact, check if a `requirements-source.md`
+      file exists in the change directory. If present, read it and use technical constraints from
+      descriptions and integration points from sub-items to inform the Decisions and Context sections.
 
       ---
 
@@ -152,6 +152,8 @@ artifacts:
 
       **What NOT to do**:
       - Do NOT load all available contexts/guidelines — only those recommended for the change scope
+      - Do NOT use `ctx_get` (heavy) when `ctx_get_validations` (lightweight) provides sufficient rules
+      - Do NOT query for component types not mentioned in the specs
       - Do NOT delay artifact creation if queries return no useful results — create the design from proposal + specs
       - Do NOT include raw code intelligence output in the design artifact — synthesize it into design decisions
 
@@ -169,19 +171,40 @@ artifacts:
 
       **Provider: MCP (Model Context Protocol)** — tools identified by `mcp__` prefix.
 
-      | Protocol operation | Tool call |
+      | Protocol operation | Tool call | Returns |
+      |---|---|---|
+      | Get implementation recommendations | `ctx_for_implementation(ecosystem="{ecosystem}", task="{change description from proposal}")` | Relevant guidelines + code example references |
+      | Get lightweight validation rules | `ctx_get_validations(ecosystem="{ecosystem}", name="{name from recommendations}")` | Validation rules and criteria — lightweight, no full content |
+      | Get code examples by component pattern | `gen_get_examples(pattern="{component pattern}", ecosystem="{ecosystem}")` | Real code examples matching the pattern |
+      | Get testing infrastructure | `arch_get_test_infra(technology="{technology}")` | Test utilities, base classes, config examples |
+      | Get best practices for scenario | `arch_get_best_practices(scenario="{scenario}")` | Validated patterns and guidelines for the scenario |
+      | Read full guideline (heavy — use sparingly) | `ctx_get(ecosystem="{ecosystem}", name="{name}")` | Full guideline content |
+      | Get code chunk details | `chunk_get_details(chunkId="{id from search results}")` | Full code content of a specific example |
+
+      **Typical flow**:
+
+      1. `ctx_for_implementation(ecosystem, task)` with `task` derived from the proposal's "What Changes" section — returns relevant guideline names AND code example references
+      2. `ctx_get_validations(ecosystem, name)` for the top 1-2 guidelines — returns lightweight validation rules to constrain the design
+      3. `gen_get_examples(pattern, ecosystem)` for 2-3 main component types from the specs (e.g., `@RestController`, `@Service`, `@Entity`) — returns real code examples
+      4. `arch_get_test_infra(technology)` — returns available test utilities for the testing strategy
+      5. `arch_get_best_practices(scenario)` for the primary scenario (e.g., `rest-api`, `kafka`, `postgresql`) — returns best practices
+      6. `ctx_get(ecosystem, name)` — ONLY if a specific rule from step 2 is unclear and needs full guideline detail
+
+      **Deriving the task description**: Use the proposal's "What Changes" and "Capabilities" sections to compose a natural language description of the change scope. Example: "REST API for hospital scheduling with appointment management, doctor availability, and domain event publishing".
+
+      **Deriving component patterns**: Extract component types from spec requirement descriptions. Look for keywords like "endpoint", "service", "repository", "entity", "event", "consumer", "producer", "mapper", "configuration".
+
+      **Deriving scenario**: Map the primary technical concern to a best-practices scenario:
+
+      | Primary concern in specs | Scenario parameter |
       |---|---|
-      | Get implementation recommendations | `ctx_for_implementation(ecosystem="{ecosystem}", task="{change description from proposal}")` |
-      | Get lightweight validation rules | `ctx_get_validations(ecosystem="{ecosystem}", name="{name from recommendations}")` |
-      | Get code examples by component pattern | `gen_get_examples(pattern="{component pattern}", ecosystem="{ecosystem}")` |
-      | Get testing infrastructure | `arch_get_test_infra(technology="{technology}")` |
-      | Get best practices for scenario | `arch_get_best_practices(scenario="{scenario}")` |
-      | Read full guideline (heavy — use sparingly) | `ctx_get(ecosystem="{ecosystem}", name="{name}")` |
-      | Get code chunk details | `chunk_get_details(chunkId="{id from search results}")` |
+      | REST endpoints, API contracts | `rest-api` |
+      | Database, persistence, queries | `postgresql` |
+      | Message publishing/consuming | `kafka` |
+      | Database document storage | `mongodb` |
+      | Full integration testing | `integration-test` |
 
-      **Deriving component patterns**: Extract from spec keywords — "endpoint", "service", "repository", "entity", "event", "consumer", "producer", "mapper", "configuration".
-
-      **Deriving scenario**: Map primary concern → `rest-api`, `postgresql`, `kafka`, `mongodb`, `integration-test`.
+      If multiple concerns exist, query for the top 1-2 most prominent.
 
       If no code intelligence tools are available, skip the Design Intelligence Protocol entirely.
     requires:
@@ -216,9 +239,9 @@ artifacts:
       - [ ] 2.2 Add CSV formatting utilities
       ```
 
-      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
-      use original issue tracker keys for traceability (e.g., "1.1 Implement X (PROJ-123)") and
-      sub-items as potential task structure.
+      **Requirement Source Integration**: Before creating this artifact, check if a `requirements-source.md`
+      file exists in the change directory. If present, read it and use original issue tracker keys
+      for traceability (e.g., "1.1 Implement X (PROJ-123)") and sub-items as potential task structure.
 
       Reference specs for what needs to be built, design for how to build it.
       Each task should be verifiable - you know when it's done.
@@ -277,6 +300,11 @@ apply:
     - Validate generated code against guidelines discovered during research
     - If violations are found, fix them before moving on
     - Skip for trivial changes (config edits, documentation, checkbox updates)
+
+    **When to pause**:
+    - Code intelligence reveals a conflict between task requirements and project conventions → report the conflict and ask before proceeding
+    - Research suggests the task's approach contradicts an architectural guideline → flag to user
+    - A post-task validation reports critical violations that cannot be auto-fixed → report and wait for guidance
 
     **What NOT to do**:
     - Do NOT load all available contexts/guidelines before starting implementation
