@@ -1,0 +1,25 @@
+schema: ai-driven-delivery
+
+context:
+  # --- FILL IN PER PROJECT ---
+  project_name: # e.g., My Microservice
+  tech_stack: # e.g., Java 21, Spring Boot 3, Maven, PostgreSQL, Kafka
+  architecture: # e.g., Hexagonal (ports & adapters), Layered, Clean Architecture
+  base_package: # e.g., com.company.myservice
+  api_patterns: # e.g., API-First with OpenAPI 3.0 code generation
+  testing: # e.g., Unit tests + Integration with TestContainers
+  coverage_minimum: # e.g., 80%
+  security: # e.g., OAuth2 + RBAC
+  messaging: # e.g., Spring Cloud Stream with Kafka binder (if applicable)
+  persistence: # e.g., JPA/Hibernate + Liquibase migrations (if applicable)
+
+rules:
+  proposal:
+    - Reference external issue tracker keys when available
+    - Include acceptance criteria from requirements source
+  design:
+    - Follow architectural patterns from code intelligence (if available)
+    - Document key technical decisions with rationale
+  tasks:
+    - Each task should reference the requirement it implements
+    - Order by dependency (what must be done first)

@@ -1,0 +1,327 @@
+name: ai-driven-delivery
+version: 1
+description: >
+  Enhanced spec-driven workflow with AI-powered code intelligence.
+  Extends the default proposal → specs → design → tasks flow with:
+  - Requirement Source enrichment (Jira, etc.) via RS protocol in skill overlays
+  - Design Intelligence guidance from code intelligence tools
+  - Code Intelligence per-task guidance during implementation
+  - Architectural Compliance verification via AC protocol in skill overlays
+
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: Initial proposal document outlining the change
+    template: proposal.md
+    instruction: |
+      Create the proposal document that establishes WHY this change is needed.
+
+      Sections:
+      - **Why**: 1-2 sentences on the problem or opportunity. What problem does this solve? Why now?
+      - **What Changes**: Bullet list of changes. Be specific about new capabilities, modifications, or removals. Mark breaking changes with **BREAKING**.
+      - **Capabilities**: Identify which specs will be created or modified:
+        - **New Capabilities**: List capabilities being introduced. Each becomes a new `specs/<name>/spec.md`. Use kebab-case names (e.g., `user-auth`, `data-export`).
+        - **Modified Capabilities**: List existing capabilities whose REQUIREMENTS are changing. Only include if spec-level behavior changes (not just implementation details). Each needs a delta spec file. Check `openspec/specs/` for existing spec names. Leave empty if no requirement changes.
+      - **Impact**: Affected code, APIs, dependencies, or systems.
+      - **References**: If a `requirements-source.md` file exists in the change directory, include the original issue tracker keys as references.
+
+      IMPORTANT: The Capabilities section is critical. It creates the contract between
+      proposal and specs phases. Research existing specs before filling this in.
+      Each capability listed here will need a corresponding spec file.
+
+      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
+      use it as primary input:
+      - Consolidated Summary → "What Changes" section
+      - Suggested Capability Mapping → "Capabilities" section
+      - Acceptance Criteria → inform the scope of "What Changes"
+      - Issue tracker keys → "References" in "Impact" section
+
+      Keep it concise (1-2 pages). Focus on the "why" not the "how" -
+      implementation details belong in design.md.
+
+      This is the foundation - specs, design, and tasks all build on this.
+    requires: []
+
+  - id: specs
+    generates: "specs/**/*.md"
+    description: Detailed specifications for the change
+    template: spec.md
+    instruction: |
+      Create specification files that define WHAT the system should do.
+
+      Create one spec file per capability listed in the proposal's Capabilities section.
+      - New capabilities: use the exact kebab-case name from the proposal (specs/<capability>/spec.md).
+      - Modified capabilities: use the existing spec folder name from openspec/specs/<capability>/ when creating the delta spec at specs/<capability>/spec.md.
+
+      Delta operations (use ## headers):
+      - **ADDED Requirements**: New capabilities
+      - **MODIFIED Requirements**: Changed behavior - MUST include full updated content
+      - **REMOVED Requirements**: Deprecated features - MUST include **Reason** and **Migration**
+      - **RENAMED Requirements**: Name changes only - use FROM:/TO: format
+
+      Format requirements:
+      - Each requirement: `### Requirement: <name>` followed by description
+      - Use SHALL/MUST for normative requirements (avoid should/may)
+      - Each scenario: `#### Scenario: <name>` with WHEN/THEN format
+      - **CRITICAL**: Scenarios MUST use exactly 4 hashtags (`####`). Using 3 hashtags or bullets will fail silently.
+      - Every requirement MUST have at least one scenario.
+
+      MODIFIED requirements workflow:
+      1. Locate the existing requirement in openspec/specs/<capability>/spec.md
+      2. Copy the ENTIRE requirement block (from `### Requirement:` through all scenarios)
+      3. Paste under `## MODIFIED Requirements` and edit to reflect new behavior
+      4. Ensure header text matches exactly (whitespace-insensitive)
+
+      Common pitfall: Using MODIFIED with partial content loses detail at archive time.
+      If adding new concerns without changing existing behavior, use ADDED instead.
+
+      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
+      use it to enrich specifications:
+      - Per-item Acceptance Criteria → map to "Completion Criteria" or scenarios (WHEN/THEN)
+      - Sub-item details → inform scope boundaries for each requirement
+      - Each acceptance criterion from the source should have a corresponding scenario
+
+      Specs should be testable - each scenario is a potential test case.
+    requires:
+      - proposal
+
+  - id: design
+    generates: design.md
+    description: Technical design document with implementation details
+    template: design.md
+    instruction: |
+      Create the design document that explains HOW to implement the change.
+
+      When to include design.md (create only if any apply):
+      - Cross-cutting change (multiple services/modules) or new architectural pattern
+      - New external dependency or significant data model changes
+      - Security, performance, or migration complexity
+      - Ambiguity that benefits from technical decisions before coding
+
+      Sections:
+      - **Context**: Background, current state, constraints, stakeholders
+      - **Goals / Non-Goals**: What this design achieves and explicitly excludes
+      - **Decisions**: Key technical choices with rationale (why X over Y?). Include alternatives considered for each decision.
+      - **Risks / Trade-offs**: Known limitations, things that could go wrong. Format: [Risk] → Mitigation
+      - **Migration Plan**: Steps to deploy, rollback strategy (if applicable)
+      - **Open Questions**: Outstanding decisions or unknowns to resolve
+
+      Focus on architecture and approach, not line-by-line implementation.
+      Reference the proposal for motivation and specs for requirements.
+
+      Good design docs explain the "why" behind technical decisions.
+
+      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
+      use technical constraints from descriptions and integration points from sub-items to inform
+      the Decisions and Context sections.
+
+      ---
+
+      **Design Intelligence Protocol**
+
+      If code intelligence tools (tools with `mcp__` prefix) are available, use them to produce
+      a technically informed design instead of a generic one.
+
+      **Ecosystem detection** (once before queries):
+      1. Read `openspec/config.yaml` — look for `context.tech_stack`
+      2. Map the tech stack to an ecosystem identifier (the primary framework/platform name):
+         Spring/Spring Boot → `spring`, React → `react`, Vue → `vue`, Angular → `angular`,
+         Django → `django`, FastAPI → `fastapi`, Flask → `flask`, NestJS → `nestjs`,
+         Express → `express`, Rails → `rails`, Laravel → `laravel`
+      3. If unclear, ask the user
+      4. Store as `{ecosystem}` for all queries below
+
+      **Query strategy** (3-6 queries total, stop early if sufficient):
+
+      | Step | Query | Purpose | When to skip |
+      |------|-------|---------|--------------|
+      | 1 | Get implementation recommendations for the change scope | Discover which guidelines and code examples are relevant | Never — always run |
+      | 2 | Get lightweight validation rules for the top 1-2 recommended guidelines | Extract concrete constraints (naming, patterns, prohibitions) | Skip if step 1 returned no guidelines |
+      | 3 | Get code examples for main component types mentioned in specs | See real implementations of the patterns the design will prescribe | Skip if specs don't mention specific component types |
+      | 4 | Get testing infrastructure for the project's technology | Understand available test utilities for testing strategy | Skip if no testing strategy section |
+      | 5 | Get best practices for the most relevant scenario | Get validated patterns for primary technical concern | Skip if no clear primary scenario |
+      | 6 | Read full guideline content | Only if a specific rule from step 2 needs clarification | Default: skip |
+
+      **How to use results in the design**:
+      - Architectural layer constraints → Architecture/Structure decisions
+      - Required annotations/decorators per component type → Component design and conventions
+      - Validation rules and prohibitions → Constraints and guardrails
+      - Real code examples of similar components → Implementation approach and patterns
+      - Test infrastructure (base classes, utilities) → Testing strategy
+      - Best practice patterns → Design decisions rationale
+
+      **What NOT to do**:
+      - Do NOT load all available contexts/guidelines — only those recommended for the change scope
+      - Do NOT delay artifact creation if queries return no useful results — create the design from proposal + specs
+      - Do NOT include raw code intelligence output in the design artifact — synthesize it into design decisions
+
+      **Display format** (brief notes before creating the design):
+      ```
+      Creating artifact: design
+        DI: Queried recommendations → found "architecture-style", "api-first-execution-enforcement"
+        DI: Loaded validation rules: 12 constraints from 2 contexts
+        DI: Found 4 component examples (@RestController, @Service, @Repository, @Entity)
+      ```
+
+      ---
+
+      **Appendix: Known Design Intelligence Providers**
+
+      **Provider: MCP (Model Context Protocol)** — tools identified by `mcp__` prefix.
+
+      | Protocol operation | Tool call |
+      |---|---|
+      | Get implementation recommendations | `ctx_for_implementation(ecosystem="{ecosystem}", task="{change description from proposal}")` |
+      | Get lightweight validation rules | `ctx_get_validations(ecosystem="{ecosystem}", name="{name from recommendations}")` |
+      | Get code examples by component pattern | `gen_get_examples(pattern="{component pattern}", ecosystem="{ecosystem}")` |
+      | Get testing infrastructure | `arch_get_test_infra(technology="{technology}")` |
+      | Get best practices for scenario | `arch_get_best_practices(scenario="{scenario}")` |
+      | Read full guideline (heavy — use sparingly) | `ctx_get(ecosystem="{ecosystem}", name="{name}")` |
+      | Get code chunk details | `chunk_get_details(chunkId="{id from search results}")` |
+
+      **Deriving component patterns**: Extract from spec keywords — "endpoint", "service", "repository", "entity", "event", "consumer", "producer", "mapper", "configuration".
+
+      **Deriving scenario**: Map primary concern → `rest-api`, `postgresql`, `kafka`, `mongodb`, `integration-test`.
+
+      If no code intelligence tools are available, skip the Design Intelligence Protocol entirely.
+    requires:
+      - proposal
+
+  - id: tasks
+    generates: tasks.md
+    description: Implementation checklist with trackable tasks
+    template: tasks.md
+    instruction: |
+      Create the task list that breaks down the implementation work.
+
+      **IMPORTANT: Follow the template below exactly.** The apply phase parses
+      checkbox format to track progress. Tasks not using `- [ ]` won't be tracked.
+
+      Guidelines:
+      - Group related tasks under ## numbered headings
+      - Each task MUST be a checkbox: `- [ ] X.Y Task description`
+      - Tasks should be small enough to complete in one session
+      - Order tasks by dependency (what must be done first?)
+
+      Example:
+      ```
+      ## 1. Setup
+
+      - [ ] 1.1 Create new module structure
+      - [ ] 1.2 Add dependencies to package.json
+
+      ## 2. Core Implementation
+
+      - [ ] 2.1 Implement data export function
+      - [ ] 2.2 Add CSV formatting utilities
+      ```
+
+      **Requirement Source Integration**: If a `requirements-source.md` file exists in the change directory,
+      use original issue tracker keys for traceability (e.g., "1.1 Implement X (PROJ-123)") and
+      sub-items as potential task structure.
+
+      Reference specs for what needs to be built, design for how to build it.
+      Each task should be verifiable - you know when it's done.
+    requires:
+      - specs
+      - design
+
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+  instruction: |
+    Read context files, work through pending tasks, mark complete as you go.
+    Pause if you hit blockers or need clarification.
+
+    ---
+
+    **Code Intelligence Protocol**
+
+    If code intelligence tools (tools with `mcp__` prefix) are available, use them to research
+    each task BEFORE implementing it. This is entirely optional — if no tools are available,
+    implement tasks using the context files (proposal, specs, design, tasks).
+
+    **Ecosystem detection** (once, before first task):
+    1. Read `openspec/config.yaml` — look for `context.tech_stack`
+    2. Map the tech stack to an ecosystem identifier:
+       Spring/Spring Boot → `spring`, React → `react`, Vue → `vue`, Angular → `angular`,
+       Django → `django`, FastAPI → `fastapi`, Flask → `flask`, NestJS → `nestjs`,
+       Express → `express`, Rails → `rails`, Laravel → `laravel`
+    3. If unclear, ask the user
+    4. Store as `{ecosystem}` for all subsequent queries
+
+    **Per-task research** (before implementing each task):
+    - Derive 1-2 keywords from the task description
+    - Query code intelligence for task-specific guidance (see query menu below)
+    - Limit to **1-3 queries per task** — focus, not exhaustion
+    - Note patterns, conventions, or constraints discovered
+
+    **Query menu** — select based on what the task involves:
+
+    | Task involves | Primary query | Optional follow-up |
+    |---|---|---|
+    | Creating a new component (controller, service, entity, etc.) | Get implementation recommendations for the task | Get code examples matching the component pattern |
+    | Following a convention (mapping, validation, error handling) | Get implementation recommendations for the convention | Read the recommended guideline for details |
+    | Writing tests | Get testing infrastructure for the project's tech | Get code examples matching test patterns |
+    | Configuring infrastructure (database, messaging, security) | Search semantically for the infrastructure topic | Read the recommended guideline if one exists |
+    | Integrating with existing code | Search for similar existing implementations | Get full file context around matches |
+
+    **What to extract from results**:
+    - Required annotations, decorators, or conventions for the component type
+    - Import patterns and dependencies
+    - File location conventions (where files should be placed)
+    - Naming conventions
+    - Anti-patterns to avoid (things explicitly marked as wrong)
+
+    **Post-task validation** (after implementing significant code):
+    - Validate generated code against guidelines discovered during research
+    - If violations are found, fix them before moving on
+    - Skip for trivial changes (config edits, documentation, checkbox updates)
+
+    **What NOT to do**:
+    - Do NOT load all available contexts/guidelines before starting implementation
+    - Do NOT query for topics unrelated to the current task
+    - Do NOT repeat queries that returned no useful results for similar previous tasks
+    - Do NOT let research delay implementation — if a query returns nothing useful, implement using context files
+
+    **Display format** (brief research note before each task):
+    ```
+    Working on task 3/7: Create repository adapters
+      CI: Queried recommendations → found "repository-pattern" guideline
+      CI: Key pattern: adapter implements domain port, delegates to framework repository
+    [...implementation happening...]
+    ✓ Task complete
+    ```
+
+    ---
+
+    **Appendix: Known Code Intelligence Providers**
+
+    **Provider: MCP (Model Context Protocol)** — tools identified by `mcp__` prefix.
+
+    | Protocol operation | Tool call |
+    |---|---|
+    | Get task-specific recommendations | `ctx_for_implementation(ecosystem="{ecosystem}", task="{task description}")` |
+    | Get lightweight validations from a guideline | `ctx_get_validations(ecosystem="{ecosystem}", name="{name from recommendations}")` |
+    | Get code examples by pattern | `gen_get_examples(pattern="{component pattern}", ecosystem="{ecosystem}")` |
+    | Search for existing implementations | `search_semantic(query="{what to find}", fileLanguage="{language}")` |
+    | Get example with full file context | `gen_search_with_files(query="{description}", ecosystem="{ecosystem}")` |
+    | Get testing infrastructure | `arch_get_test_infra(technology="{technology}")` |
+    | Find similar code | `gen_search_similar(codeSnippet="{code}", ecosystem="{ecosystem}")` |
+    | Get code chunk details | `chunk_get_details(chunkId="{id from search results}")` |
+    | Read full guideline (heavy — use sparingly) | `ctx_get(ecosystem="{ecosystem}", name="{name}")` |
+    | Validate generated code | `gen_validate_code(generatedCode="{code}")` |
+
+    **Typical per-task flow**:
+    1. `ctx_for_implementation(ecosystem, task)` — returns relevant guidelines + code example references
+    2. `ctx_get_validations(ecosystem, name)` for the most relevant guideline — lightweight rules/criteria
+    3. Get code examples as needed:
+       - `gen_get_examples(pattern, ecosystem)` for component type
+       - `chunk_get_details(chunkId)` for 1-2 best examples from step 1
+       - `search_semantic(query)` or `gen_search_with_files(query, ecosystem)` for similar implementations
+       - `arch_get_test_infra(technology)` if writing tests
+    4. Implement the task following validations from step 2 and patterns from step 3
+    5. `ctx_get(ecosystem, name)` — ONLY if a rule from step 2 is unclear
+    6. `gen_validate_code(generatedCode)` — optionally validate significant code changes
+
+    If no code intelligence tools are available, skip the Code Intelligence Protocol entirely.
